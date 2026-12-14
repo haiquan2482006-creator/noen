@@ -1151,6 +1151,47 @@ app.delete('/api/admin/visits', async (req, res) => {
   }
 });
 
+app.put('/api/admin/password', async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+
+    const currentPassword = String(req.body?.currentPassword || '');
+    const newPassword = String(req.body?.newPassword || '');
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới.' });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({ error: 'Mật khẩu mới phải có tối thiểu 6 ký tự.' });
+    }
+    if (newPassword === currentPassword) {
+      return res.status(400).json({ error: 'Mật khẩu mới phải khác mật khẩu hiện tại.' });
+    }
+
+    const adminDoc = await User.findOne({ id: admin.id });
+    if (!adminDoc || !verifyPassword(currentPassword, adminDoc.passwordHash)) {
+      return res.status(401).json({ error: 'Mật khẩu hiện tại không chính xác.' });
+    }
+
+    adminDoc.passwordHash = hashPassword(newPassword);
+    await adminDoc.save();
+
+    // Revoke other admin sessions while keeping the current session active
+    const authHeader = req.headers.authorization || '';
+    const currentToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    await Session.deleteMany({
+      userId: admin.id,
+      ...(currentToken ? { token: { $ne: currentToken } } : {}),
+    });
+
+    res.json({ ok: true, message: 'Đổi mật khẩu quản trị viên thành công.' });
+  } catch (err) {
+    console.error('Admin change password error:', err);
+    res.status(500).json({ error: 'Không thể đổi mật khẩu lúc này.' });
+  }
+});
+
 async function startServer() {
   try {
     await ensureReady();

@@ -107,7 +107,7 @@ async function handleSubmit() {
               type="text"
               minlength="3"
               maxlength="60"
-              placeholder="Ví dụ: admin@gmail.com hoặc minhanh2026"
+              placeholder="Nhập tên đăng nhập hoặc email"
               required
             />
           </label>

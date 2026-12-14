@@ -299,6 +299,70 @@ function togglePreviewMusic() {
   }
 }
 
+// Change Admin Password Modal state
+const pwdModalOpen = ref(false);
+const currentPassword = ref('');
+const newPassword = ref('');
+const confirmPassword = ref('');
+const pwdLoading = ref(false);
+const pwdError = ref('');
+const pwdSuccess = ref('');
+
+function openPasswordModal() {
+  currentPassword.value = '';
+  newPassword.value = '';
+  confirmPassword.value = '';
+  pwdError.value = '';
+  pwdSuccess.value = '';
+  pwdModalOpen.value = true;
+}
+
+function closePasswordModal() {
+  if (pwdLoading.value) return;
+  pwdModalOpen.value = false;
+}
+
+async function handleChangePassword() {
+  pwdError.value = '';
+  pwdSuccess.value = '';
+
+  if (newPassword.value.length < 6) {
+    pwdError.value = 'Mật khẩu mới phải có tối thiểu 6 ký tự.';
+    return;
+  }
+  if (newPassword.value !== confirmPassword.value) {
+    pwdError.value = 'Xác nhận mật khẩu mới không khớp.';
+    return;
+  }
+
+  pwdLoading.value = true;
+  try {
+    const res = await fetch('/api/admin/password', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${props.token}`,
+      },
+      body: JSON.stringify({
+        currentPassword: currentPassword.value,
+        newPassword: newPassword.value,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Không thể đổi mật khẩu.');
+    }
+    pwdSuccess.value = '✅ Đổi mật khẩu thành công! Các phiên đăng nhập cũ khác đã được đăng xuất.';
+    currentPassword.value = '';
+    newPassword.value = '';
+    confirmPassword.value = '';
+  } catch (err) {
+    pwdError.value = err.message;
+  } finally {
+    pwdLoading.value = false;
+  }
+}
+
 watch(
   () => [props.user, props.token],
   () => {
@@ -328,6 +392,14 @@ onUnmounted(() => {
 
         <div class="admin-right">
           <button type="button" class="admin-btn" @click="fetchOverview">🔄 Làm mới</button>
+          <button
+            v-if="user?.role === 'admin'"
+            type="button"
+            class="admin-btn primary"
+            @click="openPasswordModal"
+          >
+            🔑 Đổi mật khẩu
+          </button>
           <span v-if="user" class="admin-email-chip">👑 {{ user.username }}</span>
           <button type="button" class="admin-btn danger" @click="emit('logout')">🚪 Đăng xuất</button>
         </div>
@@ -338,7 +410,7 @@ onUnmounted(() => {
       <!-- Guard if somehow accessed directly without admin login -->
       <div v-if="!user || user.role !== 'admin'" class="guard-box glass-card">
         <h2>🔒 Khu vực dành riêng cho Quản trị viên</h2>
-        <p>Vui lòng đăng nhập bằng tài khoản admin (<code>admin@gmail.com</code>) để truy cập.</p>
+        <p>Vui lòng đăng nhập bằng tài khoản quản trị viên để truy cập.</p>
         <button type="button" class="admin-btn primary" @click="emit('request-login')">
           👤 Đăng nhập Admin
         </button>
@@ -675,6 +747,62 @@ onUnmounted(() => {
         <button type="button" class="admin-btn danger" @click="closeCardPreview">✕ Đóng</button>
       </div>
       <GreetingCardStage :card="previewCard" :anim-key="previewAnimKey" :fullscreen="true" />
+    </div>
+
+    <!-- Change Admin Password Modal -->
+    <div v-if="pwdModalOpen" class="pwd-modal-backdrop" @click.self="closePasswordModal">
+      <div class="pwd-modal glass-card" role="dialog" aria-modal="true" aria-label="Đổi mật khẩu Admin">
+        <button type="button" class="pwd-close-btn" @click="closePasswordModal" aria-label="Đóng">✕</button>
+        <h3>🔑 Đổi mật khẩu Admin</h3>
+        <p class="pwd-sub">Cập nhật mật khẩu mới cho tài khoản quản trị viên đang đăng nhập.</p>
+
+        <form class="pwd-form" @submit.prevent="handleChangePassword">
+          <label class="pwd-field">
+            <span>Mật khẩu hiện tại</span>
+            <input
+              v-model="currentPassword"
+              type="password"
+              autocomplete="current-password"
+              placeholder="Nhập mật khẩu hiện tại"
+              required
+            />
+          </label>
+
+          <label class="pwd-field">
+            <span>Mật khẩu mới</span>
+            <input
+              v-model="newPassword"
+              type="password"
+              minlength="6"
+              autocomplete="new-password"
+              placeholder="Tối thiểu 6 ký tự"
+              required
+            />
+          </label>
+
+          <label class="pwd-field">
+            <span>Nhập lại mật khẩu mới</span>
+            <input
+              v-model="confirmPassword"
+              type="password"
+              minlength="6"
+              autocomplete="new-password"
+              placeholder="Nhập lại mật khẩu mới"
+              required
+            />
+          </label>
+
+          <p v-if="pwdError" class="pwd-msg error">{{ pwdError }}</p>
+          <p v-if="pwdSuccess" class="pwd-msg success">{{ pwdSuccess }}</p>
+
+          <div class="pwd-actions">
+            <button type="button" class="admin-btn" @click="closePasswordModal">Hủy</button>
+            <button type="submit" class="admin-btn primary" :disabled="pwdLoading">
+              {{ pwdLoading ? 'Đang lưu...' : '💾 Lưu mật khẩu mới' }}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
 </template>
@@ -1231,5 +1359,100 @@ onUnmounted(() => {
   z-index: 160;
   display: flex;
   gap: 0.5rem;
+}
+
+/* Change Admin Password Modal */
+.pwd-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 180;
+  background: rgba(3, 10, 15, 0.78);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.pwd-modal {
+  position: relative;
+  width: 100%;
+  max-width: 430px;
+  padding: 1.85rem;
+  background: rgba(9, 27, 35, 0.96);
+}
+
+.pwd-close-btn {
+  position: absolute;
+  top: 0.9rem;
+  right: 0.9rem;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--snow);
+  cursor: pointer;
+}
+
+.pwd-modal h3 {
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  color: var(--gold-light);
+  margin-bottom: 0.35rem;
+}
+
+.pwd-sub {
+  font-size: 0.84rem;
+  color: var(--muted);
+  margin-bottom: 1.2rem;
+}
+
+.pwd-field {
+  display: block;
+  margin-bottom: 0.9rem;
+}
+
+.pwd-field span {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-bottom: 0.32rem;
+}
+
+.pwd-field input {
+  width: 100%;
+  background: rgba(6, 19, 25, 0.85);
+  border: 1px solid rgba(246, 196, 83, 0.3);
+  border-radius: 10px;
+  padding: 0.68rem 0.85rem;
+  color: var(--snow);
+  font-size: 0.92rem;
+  outline: none;
+}
+
+.pwd-field input:focus {
+  border-color: var(--gold);
+}
+
+.pwd-msg {
+  font-size: 0.84rem;
+  margin-bottom: 0.9rem;
+  line-height: 1.45;
+}
+
+.pwd-msg.error {
+  color: #ff8a95;
+}
+
+.pwd-msg.success {
+  color: #86efac;
+}
+
+.pwd-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
 }
 </style>
