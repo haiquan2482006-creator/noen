@@ -260,7 +260,7 @@ onUnmounted(() => {
       <div class="nav-container nav-inner">
         <RouterLink to="/" class="brand">
           <span class="brand-icon">🎄</span>
-          <span>Noel 2026</span>
+          <span>giangsinh</span>
         </RouterLink>
 
         <nav class="nav-links">
