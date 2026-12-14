@@ -699,6 +699,9 @@ app.get('/api/images/:id', async (req, res) => {
 app.post('/api/images', async (req, res) => {
   try {
     const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Vui lòng đăng nhập để tải ảnh lên.' });
+    }
     const parsed = parseImageDataUri(req.body?.dataUrl || req.body?.image);
     if (!parsed) {
       return res.status(400).json({ error: 'Vui lòng gửi dữ liệu ảnh base64 hợp lệ.' });
@@ -775,6 +778,9 @@ app.post('/api/cards/by-ids', async (req, res) => {
 app.post('/api/cards/publish', async (req, res) => {
   try {
     const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Vui lòng đăng nhập để tạo thiệp và xuất mã QR.' });
+    }
     const { card, error } = await buildCardPayload(req.body, user);
     if (error) {
       return res.status(400).json({ error });
