@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /admin
 
-Sitemap: https://noen-gamma.vercel.app/sitemap.xml
+Sitemap: https://giangsinh-2027.vercel.app/sitemap.xml
