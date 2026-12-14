@@ -13,7 +13,7 @@
       "destination": "/api"
     },
     {
-      "source": "/((?!api/|assets/|robots\\.txt|favicon\\.ico).*)",
+      "source": "/((?!api/|assets/|robots\\.txt|sitemap\\.xml|favicon\\.ico).*)",
       "destination": "/index.html"
     }
   ]
