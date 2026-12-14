@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router';
 import SnowfallCanvas from './components/SnowfallCanvas.vue';
+import SantaSleigh3D from './components/SantaSleigh3D.vue';
 import AuthModal from './components/AuthModal.vue';
 import AdminView from './views/AdminView.vue';
 import { startMusicBox, stopMusicBox } from './utils/musicBox.js';
@@ -250,6 +251,7 @@ onUnmounted(() => {
   <!-- Standard Public Site -->
   <div v-else class="page">
     <SnowfallCanvas :enabled="snowEnabled" />
+    <SantaSleigh3D v-if="!isPublicCardRoute" />
 
     <header class="navbar">
       <!-- Twinkling Fairy Lights Garland integrated into header -->
