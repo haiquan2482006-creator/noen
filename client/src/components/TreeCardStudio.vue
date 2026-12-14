@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { RouterLink } from 'vue-router';
 import QrcodeVue from 'qrcode.vue';
 import GreetingCardStage from './GreetingCardStage.vue';
+import AmbientEffectsCanvas from './AmbientEffectsCanvas.vue';
 import { MUSIC_TRACKS, startMusicBox, stopMusicBox } from '../utils/musicBox.js';
 import { CHARACTER_LIST, getCharacter3DThumbnails } from '../utils/characterModels3D.js';
 
@@ -859,6 +860,17 @@ onUnmounted(() => {
                 >
                   {{ e.label }}
                 </button>
+              </div>
+              <div class="fx-live-preview" :class="`fx-theme-${form.theme}`">
+                <AmbientEffectsCanvas
+                  :effect="form.effect"
+                  :speed="form.speed"
+                  :theme="form.theme"
+                  :compact="true"
+                />
+                <span class="fx-preview-badge">
+                  ✨ Xem trước trực tiếp: {{ effectOptions.find((x) => x.id === form.effect)?.label }}
+                </span>
               </div>
             </div>
 
@@ -1970,5 +1982,43 @@ textarea:focus {
 .panel-slide-leave-to {
   opacity: 0;
   transform: translateX(-18px);
+}
+
+.fx-live-preview {
+  position: relative;
+  margin-top: 0.85rem;
+  height: 155px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(246, 196, 83, 0.3);
+  background: linear-gradient(155deg, #071920 0%, #0d2a2f 55%, #07171d 100%);
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.45);
+}
+
+.fx-live-preview.fx-theme-snow {
+  background: linear-gradient(155deg, #0a1f33 0%, #153a54 55%, #0b2235 100%);
+}
+
+.fx-live-preview.fx-theme-royal {
+  background: linear-gradient(155deg, #1d140a 0%, #2c1e10 55%, #121820 100%);
+}
+
+.fx-live-preview.fx-theme-rose {
+  background: linear-gradient(155deg, #251020 0%, #38182e 55%, #121928 100%);
+}
+
+.fx-preview-badge {
+  position: absolute;
+  left: 0.75rem;
+  bottom: 0.65rem;
+  z-index: 2;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--gold-light);
+  background: rgba(6, 18, 24, 0.72);
+  border: 1px solid rgba(246, 196, 83, 0.32);
+  border-radius: 999px;
+  padding: 0.22rem 0.7rem;
+  backdrop-filter: blur(6px);
 }
 </style>

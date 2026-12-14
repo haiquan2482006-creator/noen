@@ -2,6 +2,7 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import Character3D from './Character3D.vue';
 import ChristmasTree3D from './ChristmasTree3D.vue';
+import AmbientEffectsCanvas from './AmbientEffectsCanvas.vue';
 import { normalizeCharacterId } from '../utils/characterModels3D.js';
 import { createHandController } from '../utils/handTracker.js';
 
@@ -755,16 +756,13 @@ onUnmounted(() => {
     :style="{ '--anim-speed': speedDuration, background: currentThemeObj.stageBg }"
     @click="handleStageClick"
   >
-    <!-- Continuous Selected Ambient Effect Across ALL Acts -->
+    <!-- Continuous Realistic Canvas Ambient Effect Across ALL Acts -->
     <div class="ambient-layer" aria-hidden="true">
-      <span
-        v-for="p in ambientParticles"
-        :key="p.id"
-        class="ambient-particle"
-        :style="p.style"
-      >
-        {{ p.symbol }}
-      </span>
+      <AmbientEffectsCanvas
+        :effect="card.effect || 'twinkle'"
+        :speed="card.speed || 'normal'"
+        :theme="card.theme || 'classic'"
+      />
     </div>
 
     <!-- ==================== ACT 1: 3D CHARACTER GREETING ==================== -->
