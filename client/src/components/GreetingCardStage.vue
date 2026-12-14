@@ -1007,6 +1007,14 @@ onUnmounted(() => {
 
             <p v-if="handError" class="hand-error-msg">{{ handError }}</p>
 
+            <p v-if="lightsLit && !isTreeDispersed" class="hand-guide-line" :class="{ active: handModeActive }">
+              {{
+                handModeActive
+                  ? '🖐️ Đang bật nhận diện tay: Giơ tay xòe ra để cây thông tan thành hạt ánh sáng • Nắm tay hoặc bỏ tay ra để tụ lại thành cây thông'
+                  : '🖐️ Hiệu ứng bàn tay: Giơ tay xòe ra trước màn hình để cây thông tan thành hạt sáng • Nắm tay hoặc bỏ tay xuống để tụ lại thành cây thông'
+              }}
+            </p>
+
             <small v-if="lightsLit && !handModeActive" class="tree-click-tip">
               {{
                 activePhotos.length
@@ -2160,6 +2168,25 @@ onUnmounted(() => {
   padding: 0.35rem 0.8rem;
 }
 
+.hand-guide-line {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #fde68a;
+  background: rgba(6, 20, 28, 0.62);
+  border: 1px solid rgba(246, 196, 83, 0.28);
+  border-radius: 999px;
+  padding: 0.28rem 0.9rem;
+  max-width: min(92vw, 760px);
+  backdrop-filter: blur(6px);
+}
+
+.hand-guide-line.active {
+  color: #fff3c4;
+  border-color: rgba(246, 196, 83, 0.72);
+  background: rgba(180, 118, 12, 0.28);
+  box-shadow: 0 0 16px rgba(246, 196, 83, 0.22);
+}
+
 .hidden-hand-video {
   position: fixed;
   width: 1px;
@@ -2806,6 +2833,12 @@ onUnmounted(() => {
   .hand-test-btn {
     padding: 0.38rem 0.82rem;
     font-size: 0.74rem;
+  }
+
+  .hand-guide-line {
+    font-size: 0.71rem;
+    border-radius: 12px;
+    padding: 0.32rem 0.65rem;
   }
 
   .finale-thumb {
