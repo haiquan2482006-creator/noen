@@ -346,4 +346,39 @@ onUnmounted(() => {
   0%, 100% { box-shadow: 0 12px 28px rgba(214, 40, 57, 0.45); }
   50% { box-shadow: 0 14px 36px rgba(246, 196, 83, 0.5); }
 }
+
+@media (max-width: 640px) {
+  .shared-card-page {
+    padding: 1.25rem 0 2.5rem;
+  }
+
+  .gift-cover {
+    margin: 0.75rem auto;
+    padding: 2rem 1.2rem;
+  }
+
+  .cover-gift-box {
+    font-size: 3.9rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .open-gift-btn {
+    width: 100%;
+    padding: 0.9rem 1.25rem;
+    font-size: 0.98rem;
+  }
+
+  .floating-toolbar {
+    top: max(0.65rem, env(safe-area-inset-top));
+    left: 0.65rem;
+    right: 0.65rem;
+    justify-content: center;
+    gap: 0.35rem;
+  }
+
+  .tool-btn {
+    padding: 0.38rem 0.72rem;
+    font-size: 0.75rem;
+  }
+}
 </style>

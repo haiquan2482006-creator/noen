@@ -742,4 +742,51 @@ onUnmounted(() => {
   margin-top: 0.4rem;
   color: var(--muted);
 }
+
+@media (max-width: 640px) {
+  .container,
+  .nav-container {
+    padding: 0 0.85rem;
+  }
+
+  .lights-garland {
+    padding: 0.25rem 0.4rem 0.12rem;
+  }
+
+  .light-bulb {
+    width: 7px;
+    height: 10px;
+  }
+
+  .nav-inner {
+    padding-top: 0.45rem;
+    padding-bottom: 0.55rem;
+    gap: 0.45rem 0.75rem;
+  }
+
+  .brand {
+    font-size: 1.12rem;
+  }
+
+  .nav-links {
+    gap: 0.85rem;
+    order: 3;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .nav-links a {
+    font-size: 0.83rem;
+  }
+
+  .pill-btn {
+    padding: 0.36rem 0.68rem;
+    font-size: 0.74rem;
+  }
+
+  .avatar-circle-btn {
+    width: 34px;
+    height: 34px;
+  }
+}
 </style>

@@ -205,4 +205,36 @@ const highlights = [
   color: var(--muted);
   font-size: 0.92rem;
 }
+
+@media (max-width: 640px) {
+  .hero {
+    padding: 1.75rem 0 2rem;
+    gap: 1.5rem;
+  }
+
+  .hero-title {
+    font-size: clamp(1.85rem, 8.2vw, 2.4rem);
+  }
+
+  .hero-desc {
+    font-size: 0.94rem;
+    margin-bottom: 1.35rem;
+  }
+
+  .hero-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .btn-primary,
+  .btn-secondary {
+    justify-content: center;
+    padding: 0.8rem 1.15rem;
+    font-size: 0.92rem;
+  }
+
+  .highlights-section {
+    padding: 2rem 0;
+  }
+}
 </style>

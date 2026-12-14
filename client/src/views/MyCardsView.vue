@@ -998,4 +998,23 @@ onUnmounted(() => {
 .modal-fade-leave-to {
   opacity: 0;
 }
+
+@media (max-width: 640px) {
+  .fullscreen-top-bar {
+    top: max(0.65rem, env(safe-area-inset-top));
+    left: 0.65rem;
+    right: 0.65rem;
+    justify-content: center;
+    gap: 0.35rem;
+  }
+
+  .fs-btn {
+    padding: 0.38rem 0.7rem;
+    font-size: 0.75rem;
+  }
+
+  .cards-grid {
+    grid-template-columns: 1fr;
+  }
+}
 </style>

@@ -583,13 +583,13 @@ function handleStageClick() {
     return;
   }
 
-  if (phase.value === 'tree' && lightsLit.value && spotlightIndex.value === -1 && !handModeActive.value && !isTreeDispersed.value) {
+  if (phase.value === 'tree' && spotlightIndex.value === -1 && !isTreeDispersed.value) {
     enterOutroScene();
   }
 }
 
 function handleTreeBlankClick() {
-  if (lightsLit.value && spotlightIndex.value === -1 && !handModeActive.value && !isTreeDispersed.value) {
+  if (spotlightIndex.value === -1 && !isTreeDispersed.value) {
     enterOutroScene();
   }
 }
@@ -765,25 +765,6 @@ onUnmounted(() => {
       >
         {{ p.symbol }}
       </span>
-    </div>
-
-    <!-- Subtle Top Act Stepper (click stops propagation so user can jump/replay freely) -->
-    <div class="act-nav" @click.stop>
-      <button type="button" class="act-dot" :class="{ active: phase === 'intro' }" @click="jumpToPhase('intro')">
-        1. Lời chào
-      </button>
-      <button type="button" class="act-dot" :class="{ active: phase === 'opening' }" @click="jumpToPhase('opening')">
-        2. Mở đầu
-      </button>
-      <button type="button" class="act-dot" :class="{ active: phase === 'letter' }" @click="jumpToPhase('letter')">
-        3. Bức thư
-      </button>
-      <button type="button" class="act-dot" :class="{ active: phase === 'tree' }" @click="jumpToPhase('tree')">
-        4. Cây thông
-      </button>
-      <button type="button" class="act-dot" :class="{ active: phase === 'outro' }" @click="jumpToPhase('outro')">
-        5. Đoạn kết
-      </button>
     </div>
 
     <!-- ==================== ACT 1: 3D CHARACTER GREETING ==================== -->
@@ -2663,5 +2644,193 @@ onUnmounted(() => {
 
 @keyframes dashFlow {
   to { stroke-dashoffset: -22; }
+}
+
+/* ==================== MOBILE RESPONSIVE OPTIMIZATION ==================== */
+@media (max-width: 640px) {
+  .cinema-stage.is-fullscreen {
+    padding: max(3.6rem, env(safe-area-inset-top)) 0.75rem max(1rem, env(safe-area-inset-bottom));
+  }
+
+  .flying-character-group {
+    max-width: 94vw;
+    gap: 0.65rem;
+  }
+
+  .speech-bubble {
+    padding: 1.05rem 1.2rem 1rem;
+    border-radius: 20px;
+  }
+
+  .bubble-crest {
+    font-size: 1.12rem;
+    margin-bottom: 0.25rem;
+  }
+
+  .bubble-text {
+    font-size: 0.98rem;
+    line-height: 1.55;
+  }
+
+  .tap-hint {
+    margin-top: 1.1rem;
+    font-size: 0.78rem;
+    max-width: 90vw;
+  }
+
+  .opening-showcase {
+    padding: 1.35rem 0.85rem;
+  }
+
+  .opening-ornament {
+    font-size: 1.25rem;
+    letter-spacing: 0.3rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .opening-headline {
+    font-size: clamp(1.55rem, 6.8vw, 2.3rem);
+    line-height: 1.35;
+  }
+
+  .recipient-meta {
+    margin-bottom: 1rem;
+    gap: 0.4rem;
+  }
+
+  .meta-pill {
+    font-size: 0.75rem;
+    padding: 0.26rem 0.7rem;
+  }
+
+  .envelope-corner-char {
+    margin-bottom: 1rem;
+    flex-direction: column-reverse;
+    gap: 0.35rem;
+  }
+
+  .envelope-3d {
+    width: min(320px, 86vw);
+    height: min(210px, 56vw);
+  }
+
+  .parchment-paper {
+    width: 94vw;
+    padding: 0.65rem;
+    margin-top: 1.4rem;
+  }
+
+  .paper-inner-border {
+    padding: 1.35rem 1rem 1.15rem;
+    max-height: 68dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .corner-character {
+    top: -64px;
+    right: 4px;
+    gap: 0.2rem;
+  }
+
+  .corner-bubble {
+    max-width: 210px;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.78rem;
+    line-height: 1.4;
+  }
+
+  .corner-crest {
+    font-size: 0.9rem;
+  }
+
+  .paper-seal {
+    width: 40px;
+    height: 40px;
+    font-size: 1.2rem;
+    flex-shrink: 0;
+  }
+
+  .paper-header {
+    gap: 0.65rem;
+    margin-bottom: 0.95rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .paper-header h3 {
+    font-size: clamp(1.55rem, 6.5vw, 2.05rem);
+  }
+
+  .paper-opening-echo {
+    font-size: 1.12rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .paper-handwriting {
+    font-size: 1.22rem;
+    line-height: 1.78;
+    min-height: 85px;
+    margin-bottom: 1.1rem;
+  }
+
+  .paper-footer {
+    font-size: 0.96rem;
+    padding-top: 0.75rem;
+  }
+
+  .paper-sign strong {
+    font-size: 1.48rem;
+  }
+
+  .tree-finale-caption.viewport-bottom {
+    bottom: max(0.65rem, env(safe-area-inset-bottom));
+    width: 95vw;
+    gap: 0.35rem;
+  }
+
+  .finale-status {
+    font-size: 0.84rem;
+    line-height: 1.35;
+  }
+
+  .tree-click-tip {
+    font-size: 0.72rem;
+    line-height: 1.35;
+  }
+
+  .hand-control-row {
+    gap: 0.4rem;
+  }
+
+  .hand-magic-btn,
+  .hand-test-btn {
+    padding: 0.38rem 0.82rem;
+    font-size: 0.74rem;
+  }
+
+  .finale-thumb {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+  }
+
+  .spotlight-card {
+    width: 94vw;
+    padding: 0.9rem;
+  }
+
+  .outro-card {
+    width: 93vw;
+    padding: 1.45rem 1.1rem;
+  }
+
+  .outro-title {
+    font-size: clamp(1.5rem, 6.5vw, 2.2rem);
+  }
+
+  .outro-message {
+    font-size: 0.9rem;
+    line-height: 1.6;
+  }
 }
 </style>

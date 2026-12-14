@@ -791,6 +791,28 @@ function hitTestPhoto(clientX, clientY) {
   return -1;
 }
 
+function applyResponsiveCamera(width, height) {
+  if (!camera || !width || !height) return;
+  const aspect = width / height;
+  camera.aspect = aspect;
+
+  if (props.fullViewport) {
+    const isPortrait = aspect < 0.85;
+    const baseZ = isPortrait ? Math.min(16.6, 11.4 / Math.max(0.55, aspect * 1.2)) : 11.4;
+    const treeY = isPortrait ? 0.62 : 0.42;
+    camera.position.set(0, isPortrait ? 0.25 : 0.12, baseZ);
+    camera.lookAt(0, isPortrait ? 0.15 : 0.18, 0);
+    if (treeGroup) treeGroup.position.y = treeY;
+    if (morphPoints) morphPoints.position.y = treeY;
+  } else {
+    const isPortrait = aspect < 0.85;
+    const baseZ = isPortrait ? Math.min(14.5, 10.2 / Math.max(0.62, aspect * 1.15)) : 10.2;
+    camera.position.set(0, 0.2, baseZ);
+    camera.lookAt(0, 0.05, 0);
+  }
+  camera.updateProjectionMatrix();
+}
+
 function initThree() {
   const container = containerRef.value;
   if (!container) return;
@@ -800,15 +822,9 @@ function initThree() {
 
   scene = new THREE.Scene();
 
-  // Balanced camera framing so BOTH the top star halo and full curved bottom snow mound stay clear of canvas edges
+  // Balanced responsive camera framing for both desktop widescreen & mobile portrait screens
   camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 80);
-  if (props.fullViewport) {
-    camera.position.set(0, 0.12, 11.4);
-    camera.lookAt(0, 0.18, 0);
-  } else {
-    camera.position.set(0, 0.2, 10.2);
-    camera.lookAt(0, 0.05, 0);
-  }
+  applyResponsiveCamera(width, height);
 
   renderer = new THREE.WebGLRenderer({
     antialias: true,
@@ -847,6 +863,7 @@ function initThree() {
   scene.add(warmTreeLight);
 
   buildTreeModel();
+  applyResponsiveCamera(width, height);
 
   const clock = new THREE.Clock();
 
@@ -1069,8 +1086,7 @@ function initThree() {
     const w = containerRef.value.clientWidth;
     const h = containerRef.value.clientHeight;
     if (w > 0 && h > 0) {
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
+      applyResponsiveCamera(w, h);
       renderer.setSize(w, h);
     }
   });
@@ -1103,7 +1119,8 @@ function onPointerUp(e) {
   if (!isDragging) return;
   isDragging = false;
   const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-  if (moved < 6) {
+  // Generous 16px tap tolerance so finger taps on mobile phones register reliably
+  if (moved < 16) {
     const hitIdx = hitTestPhoto(e.clientX, e.clientY);
     if (hitIdx >= 0) {
       emit('photo-click', hitIdx);
@@ -1117,6 +1134,9 @@ watch(
   () => props.theme,
   () => {
     buildTreeModel();
+    if (containerRef.value) {
+      applyResponsiveCamera(containerRef.value.clientWidth, containerRef.value.clientHeight);
+    }
   }
 );
 
@@ -1190,6 +1210,7 @@ onUnmounted(() => {
 
 .tree3d-canvas-host.interactive {
   cursor: grab;
+  touch-action: none;
 }
 
 .tree3d-canvas-host.interactive:active {
