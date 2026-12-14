@@ -2,14 +2,22 @@
   "name": "noen-vue-node",
   "version": "1.0.0",
   "private": true,
-  "description": "Full-stack project with Vue.js (Vite) and Node.js (Express)",
+  "type": "module",
+  "description": "Full-stack Christmas 3D Greeting Card web app with Vue 3, Three.js, MediaPipe, Node.js (Express) & MongoDB",
   "scripts": {
     "install:all": "npm install && npm --prefix server install && npm --prefix client install",
     "dev": "concurrently -n SERVER,CLIENT -c blue,green \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
     "dev:server": "npm --prefix server run dev",
     "dev:client": "npm --prefix client run dev",
     "build": "npm --prefix client run build",
+    "vercel-build": "npm --prefix client install && npm --prefix client run build",
     "start": "npm --prefix server start"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mongoose": "^9.13.4"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

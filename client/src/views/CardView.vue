@@ -105,25 +105,22 @@ onUnmounted(() => {
         </small>
       </div>
 
-      <!-- Opened Completed Greeting Card -->
-      <div v-else key="gift-opened" class="shared-content">
-        <div class="shared-header">
-          <span class="shared-badge">🎁 Thiệp Giáng Sinh Dành Riêng Cho {{ card.recipient }}</span>
-          <div class="shared-actions">
-            <button type="button" class="tool-btn" @click="replay">🔄 Phát lại hoạt ảnh</button>
-            <button
-              v-if="card.music && card.music !== 'none'"
-              type="button"
-              class="tool-btn gold"
-              @click="toggleMusic"
-            >
-              {{ musicPlaying ? `🔊 Tắt loa (${currentMusicObj.name})` : `🔇 Bật loa (${currentMusicObj.name})` }}
-            </button>
-            <RouterLink to="/tao-loi-chuc" class="tool-btn crimson">✨ Tạo thiệp của riêng bạn</RouterLink>
-          </div>
+      <!-- Opened Completed Greeting Card (Full Screen 100vw x 100dvh) -->
+      <div v-else key="gift-opened" class="fullscreen-stage-overlay">
+        <div class="floating-toolbar">
+          <button type="button" class="tool-btn" @click="replay">🔄 Phát lại</button>
+          <button
+            v-if="card.music && card.music !== 'none'"
+            type="button"
+            class="tool-btn gold"
+            @click="toggleMusic"
+          >
+            {{ musicPlaying ? `🔊 Tắt loa` : `🔇 Bật loa` }}
+          </button>
+          <RouterLink to="/tao-loi-chuc" class="tool-btn crimson">✨ Tạo thiệp mới</RouterLink>
         </div>
 
-        <GreetingCardStage :card="card" :anim-key="animKey" />
+        <GreetingCardStage :card="card" :anim-key="animKey" :fullscreen="true" />
       </div>
     </transition>
   </section>
@@ -267,32 +264,26 @@ onUnmounted(() => {
   color: var(--muted);
 }
 
-/* Opened Header */
-.shared-header {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-  text-align: center;
+/* Fullscreen Opened Card */
+.fullscreen-stage-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background: #061318;
 }
 
-.shared-badge {
-  display: inline-block;
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--gold-light);
-  background: rgba(246, 196, 83, 0.16);
-  border: 1px solid var(--border-gold);
-  padding: 0.4rem 1.1rem;
-  border-radius: 999px;
-}
-
-.shared-actions {
+.floating-toolbar {
+  position: fixed;
+  top: 1.05rem;
+  right: 1.25rem;
+  z-index: 140;
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.65rem;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 
 .tool-btn {
@@ -300,12 +291,13 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.35rem;
   text-decoration: none;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(6, 19, 24, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(10px);
   color: var(--snow);
   border-radius: 999px;
-  padding: 0.55rem 1.05rem;
-  font-size: 0.86rem;
+  padding: 0.48rem 0.95rem;
+  font-size: 0.84rem;
   font-weight: 600;
   cursor: pointer;
 }

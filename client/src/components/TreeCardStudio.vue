@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router';
 import QrcodeVue from 'qrcode.vue';
 import GreetingCardStage from './GreetingCardStage.vue';
 import { MUSIC_TRACKS, startMusicBox, stopMusicBox } from '../utils/musicBox.js';
+import { CHARACTER_LIST, getCharacter3DThumbnails } from '../utils/characterModels3D.js';
 
 const props = defineProps({
   user: {
@@ -104,14 +105,8 @@ const relationships = [
   { id: 'lover', label: 'Người yêu', shortLabel: 'Người yêu', emoji: '❤️' },
 ];
 
-const characters = [
-  { id: 'santa', name: 'Ông Già Noel', emoji: '🎅', desc: 'Mang túi quà đỏ đầy ắp niềm vui' },
-  { id: 'reindeer', name: 'Tuần Lộc Rudolph', emoji: '🦌', desc: 'Chiếc mũi đỏ tỏa sáng đêm đông' },
-  { id: 'snowman', name: 'Người Tuyết', emoji: '⛄', desc: 'Đáng yêu, ấm áp giữa trời tuyết' },
-  { id: 'elf', name: 'Yêu Tinh Noel', emoji: '🧝', desc: 'Trợ thủ phép màu ở xưởng quà' },
-  { id: 'angel', name: 'Thiên Thần Tuyết', emoji: '👼', desc: 'Mang đến bình an & may mắn' },
-  { id: 'bear', name: 'Gấu Bông Mùa Đông', emoji: '🧸', desc: 'Cái ôm ngọt ngào ngày lễ hội' },
-];
+const characters = CHARACTER_LIST;
+const characterThumbs = ref({});
 
 const treeThemes = [
   { id: 'classic', name: 'Thông Xanh Cổ Điển', swatch: '#1f8a5b' },
@@ -530,6 +525,7 @@ watch(
 );
 
 onMounted(() => {
+  characterThumbs.value = getCharacter3DThumbnails();
   if (props.user && !form.value.sender) {
     form.value.sender = props.user.displayName;
   }
@@ -806,7 +802,14 @@ onUnmounted(() => {
                 :class="{ selected: form.character === char.id }"
                 @click="form.character = char.id"
               >
-                <span class="char-emoji">{{ char.emoji }}</span>
+                <div class="char-thumb-box">
+                  <img
+                    v-if="characterThumbs[char.id]"
+                    :src="characterThumbs[char.id]"
+                    :alt="char.name"
+                    class="char-3d-thumb"
+                  />
+                </div>
                 <strong>{{ char.name }}</strong>
                 <small>{{ char.desc }}</small>
               </button>
@@ -941,28 +944,28 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- PREVIEW SCREEN (Shown when clicking "Xem thử") -->
-    <div v-else-if="viewMode === 'preview' && activeCard" class="result-wrapper">
+    <!-- FULLSCREEN PREVIEW SCREEN (Shown when clicking "Xem thử") -->
+    <div v-else-if="viewMode === 'preview' && activeCard" class="fullscreen-preview-overlay">
       <div class="result-toolbar">
-        <button type="button" class="tool-btn" @click="backToStep7">← Quay lại bước chọn nhạc</button>
-        <button type="button" class="tool-btn" @click="replayAnimation">🔄 Phát lại hoạt ảnh</button>
+        <button type="button" class="tool-btn" @click="backToStep7">← Quay lại</button>
+        <button type="button" class="tool-btn" @click="replayAnimation">🔄 Phát lại</button>
         <button
           v-if="activeCard.music !== 'none'"
           type="button"
           class="tool-btn gold"
           @click="toggleResultMusic"
         >
-          {{ resultMusicPlaying ? '🔇 Tắt nhạc' : `🎵 Phát: ${currentMusicObj.name}` }}
+          {{ resultMusicPlaying ? '🔊 Tắt loa' : '🔇 Bật loa' }}
         </button>
         <button type="button" class="tool-btn green" :disabled="publishing" @click="exportQr">
           {{ publishing ? 'Đang tạo mã QR...' : '📱 Xuất QR ngay' }}
         </button>
-        <button type="button" class="tool-btn" @click="editAgain">✏️ Chỉnh sửa từ đầu</button>
+        <button type="button" class="tool-btn" @click="editAgain">✏️ Sửa từ đầu</button>
       </div>
 
-      <p v-if="stepError" class="step-error center-text">{{ stepError }}</p>
+      <p v-if="stepError" class="step-error floating-error">{{ stepError }}</p>
 
-      <GreetingCardStage :card="activeCard" :anim-key="animKey" />
+      <GreetingCardStage :card="activeCard" :anim-key="animKey" :fullscreen="true" />
     </div>
 
     <!-- QR EXPORT SCREEN (Shown when clicking "Xuất QR") -->
@@ -1431,8 +1434,27 @@ textarea:focus {
   background: rgba(246, 196, 83, 0.18);
 }
 
-.char-emoji {
-  font-size: 2.3rem;
+.char-thumb-box {
+  width: 96px;
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.25rem;
+}
+
+.char-3d-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.4));
+  transition: transform 0.2s ease;
+}
+
+.character-card:hover .char-3d-thumb,
+.character-card.selected .char-3d-thumb {
+  transform: scale(1.1);
 }
 
 .character-card small {
@@ -1653,13 +1675,37 @@ textarea:focus {
   cursor: not-allowed;
 }
 
-/* Preview Toolbar */
+/* Fullscreen Preview Overlay */
+.fullscreen-preview-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background: #061318;
+}
+
 .result-toolbar {
+  position: fixed;
+  top: 1.05rem;
+  right: 1.25rem;
+  z-index: 140;
   display: flex;
-  justify-content: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 0.65rem;
-  margin-bottom: 1.25rem;
+  gap: 0.5rem;
+}
+
+.floating-error {
+  position: fixed;
+  bottom: 1.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 145;
+  background: rgba(20, 10, 14, 0.9);
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
 }
 
 .tool-btn {
@@ -1667,12 +1713,13 @@ textarea:focus {
   align-items: center;
   gap: 0.3rem;
   text-decoration: none;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(6, 19, 24, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(10px);
   color: var(--snow);
   border-radius: 999px;
-  padding: 0.55rem 1.05rem;
-  font-size: 0.86rem;
+  padding: 0.48rem 0.95rem;
+  font-size: 0.84rem;
   font-weight: 600;
   cursor: pointer;
 }

@@ -2,24 +2,45 @@ import mongoose from 'mongoose';
 import { User } from './models/User.js';
 import { Session } from './models/Session.js';
 import { Card } from './models/Card.js';
+import { Image } from './models/Image.js';
+import { Visit } from './models/Visit.js';
+
+let cachedConnectPromise = null;
 
 export async function connectDatabase() {
-  const uri = process.env.MONGODB_URI;
-  if (!uri) {
-    throw new Error('Thiếu biến môi trường MONGODB_URI trong server/.env');
+  if (mongoose.connection.readyState === 1) {
+    return mongoose.connection;
   }
 
-  await mongoose.connect(uri, {
-    dbName: 'noen',
-  });
+  const uri = process.env.MONGODB_URI;
+  if (!uri) {
+    throw new Error('Thiếu biến môi trường MONGODB_URI.');
+  }
 
-  // Ensure collections exist immediately so database "noen" appears in MongoDB Atlas Data Explorer
-  await Promise.all([
-    User.createCollection(),
-    Session.createCollection(),
-    Card.createCollection(),
-  ]);
+  if (!cachedConnectPromise) {
+    cachedConnectPromise = mongoose
+      .connect(uri, {
+        dbName: 'noen',
+        serverSelectionTimeoutMS: 8000,
+      })
+      .then(async (conn) => {
+        if (!process.env.VERCEL) {
+          await Promise.allSettled([
+            User.createCollection(),
+            Session.createCollection(),
+            Card.createCollection(),
+            Image.createCollection(),
+            Visit.createCollection(),
+          ]);
+        }
+        console.log(`Connected to MongoDB database: "${conn.connection.name}"`);
+        return conn.connection;
+      })
+      .catch((err) => {
+        cachedConnectPromise = null;
+        throw err;
+      });
+  }
 
-  console.log(`Connected to MongoDB database: "${mongoose.connection.name}"`);
-  return mongoose.connection;
+  return cachedConnectPromise;
 }

@@ -11,6 +11,8 @@ import { connectDatabase } from './db.js';
 import { User } from './models/User.js';
 import { Session } from './models/Session.js';
 import { Card } from './models/Card.js';
+import { Image } from './models/Image.js';
+import { Visit } from './models/Visit.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -24,13 +26,45 @@ const UPLOADS_DIR = path.join(__dirname, '..', 'uploads');
 const LEGACY_USERS_FILE = path.join(DATA_DIR, 'users.json');
 const LEGACY_CARDS_FILE = path.join(DATA_DIR, 'cards.json');
 
-if (!fs.existsSync(UPLOADS_DIR)) {
+if (!process.env.VERCEL && !fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 }
 
 app.use(cors({ origin: true }));
 app.use(express.json({ limit: '10mb' }));
-app.use('/uploads', express.static(UPLOADS_DIR));
+if (!process.env.VERCEL) {
+  app.use('/uploads', express.static(UPLOADS_DIR));
+}
+
+let readyPromise = null;
+async function ensureReady() {
+  if (!readyPromise) {
+    readyPromise = (async () => {
+      await connectDatabase();
+      if (!process.env.VERCEL) {
+        await migrateLegacyJsonData();
+        await migrateExistingImagesToCollection();
+      }
+      await ensureAdminAccount();
+    })().catch((err) => {
+      readyPromise = null;
+      throw err;
+    });
+  }
+  return readyPromise;
+}
+
+app.use('/api', async (req, res, next) => {
+  try {
+    await ensureReady();
+    next();
+  } catch (err) {
+    console.error('Database init error:', err.message);
+    res.status(500).json({
+      error: 'Không thể kết nối MongoDB. Vui lòng kiểm tra biến môi trường MONGODB_URI và quyền truy cập IP trên MongoDB Atlas.',
+    });
+  }
+});
 
 const CHRISTMAS_GIFTS = [
   {
@@ -92,11 +126,97 @@ async function getAuthenticatedUser(req) {
     id: user.id,
     username: user.username,
     displayName: user.displayName,
+    role: user.role || 'user',
     avatar: user.avatar || '',
   };
 }
 
-function persistPhotosToUploads(rawPhotos, cardId) {
+async function ensureAdminAccount() {
+  const adminEmail = 'admin@gmail.com';
+  const existing = await User.findOne({ username: adminEmail });
+  if (!existing) {
+    await User.create({
+      id: 'user-admin-root',
+      username: adminEmail,
+      displayName: 'Quản trị viên',
+      role: 'admin',
+      avatar: '',
+      passwordHash: hashPassword('12345678'),
+    });
+    console.log('Seeded default admin account: admin@gmail.com');
+  } else if (existing.role !== 'admin') {
+    existing.role = 'admin';
+    await existing.save();
+  }
+}
+
+function mimeFromExt(ext) {
+  const clean = String(ext || '').toLowerCase().replace(/^\./, '');
+  if (clean === 'png') return 'image/png';
+  if (clean === 'webp') return 'image/webp';
+  if (clean === 'gif') return 'image/gif';
+  return 'image/jpeg';
+}
+
+function extFromMime(mimeType) {
+  const m = String(mimeType || '').toLowerCase();
+  if (m.includes('png')) return 'png';
+  if (m.includes('webp')) return 'webp';
+  if (m.includes('gif')) return 'gif';
+  return 'jpg';
+}
+
+function parseImageDataUri(raw) {
+  if (typeof raw !== 'string') return null;
+  const match = raw.trim().match(/^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,(.+)$/i);
+  if (!match) return null;
+  const rawMime = match[1].toLowerCase();
+  const mimeType = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
+  const buffer = Buffer.from(match[2], 'base64');
+  return { mimeType, buffer };
+}
+
+async function saveImageToDatabase({
+  buffer,
+  mimeType = 'image/jpeg',
+  category = 'card-photo',
+  userId = null,
+  cardId = null,
+  filename = '',
+}) {
+  const id = `img-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+  const url = `/api/images/${id}`;
+  const ext = extFromMime(mimeType);
+  const finalName = filename || `${id}.${ext}`;
+
+  await Image.create({
+    id,
+    userId,
+    cardId,
+    category,
+    filename: finalName,
+    mimeType,
+    size: buffer.length,
+    url,
+    data: buffer,
+  });
+
+  return { id, url };
+}
+
+function extractImageIdsFromUrls(urls) {
+  if (!Array.isArray(urls)) return [];
+  const ids = [];
+  for (const u of urls) {
+    if (typeof u === 'string' && u.startsWith('/api/images/')) {
+      const id = u.slice('/api/images/'.length).split('?')[0].trim();
+      if (id) ids.push(id);
+    }
+  }
+  return ids;
+}
+
+async function persistPhotosToDatabase(rawPhotos, cardId, userId = null) {
   if (!Array.isArray(rawPhotos)) return [];
   const savedUrls = [];
 
@@ -104,20 +224,47 @@ function persistPhotosToUploads(rawPhotos, cardId) {
     const raw = typeof rawPhotos[i] === 'string' ? rawPhotos[i].trim() : '';
     if (!raw) continue;
 
-    // Keep existing relative /uploads/... or public HTTPS URLs (e.g. Cloudinary)
-    if (raw.startsWith('/uploads/') || raw.startsWith('https://')) {
+    // Keep existing MongoDB image URLs or public HTTPS URLs (e.g. Cloudinary)
+    if (raw.startsWith('/api/images/') || raw.startsWith('https://')) {
       savedUrls.push(raw);
       continue;
     }
 
-    // Convert base64 data URI into a static file served at /uploads/<filename>
-    const match = raw.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i);
-    if (match) {
-      const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
-      const buffer = Buffer.from(match[2], 'base64');
-      const fileName = `${cardId}-${i + 1}-${crypto.randomBytes(3).toString('hex')}.${ext}`;
-      fs.writeFileSync(path.join(UPLOADS_DIR, fileName), buffer);
-      savedUrls.push(`/uploads/${fileName}`);
+    // Migrate local /uploads/... file directly into MongoDB "images" collection if present
+    if (raw.startsWith('/uploads/')) {
+      const base = path.basename(raw);
+      const fullPath = path.join(UPLOADS_DIR, base);
+      if (fs.existsSync(fullPath)) {
+        const buffer = fs.readFileSync(fullPath);
+        const mimeType = mimeFromExt(path.extname(base));
+        const saved = await saveImageToDatabase({
+          buffer,
+          mimeType,
+          category: 'card-photo',
+          userId,
+          cardId,
+          filename: base,
+        });
+        savedUrls.push(saved.url);
+      } else {
+        savedUrls.push(raw);
+      }
+      continue;
+    }
+
+    // Convert base64 data URI into a document in MongoDB "images" collection
+    const parsed = parseImageDataUri(raw);
+    if (parsed) {
+      const ext = extFromMime(parsed.mimeType);
+      const saved = await saveImageToDatabase({
+        buffer: parsed.buffer,
+        mimeType: parsed.mimeType,
+        category: 'card-photo',
+        userId,
+        cardId,
+        filename: `${cardId}-${i + 1}.${ext}`,
+      });
+      savedUrls.push(saved.url);
     }
   }
 
@@ -147,7 +294,7 @@ function serializeCard(doc) {
   };
 }
 
-function buildCardPayload(body, user) {
+async function buildCardPayload(body, user) {
   const recipient = String(body?.recipient || '').trim().slice(0, 60);
   const sender = String(body?.sender || user?.displayName || '').trim().slice(0, 60);
   const gender = ['male', 'female'].includes(body?.gender) ? body.gender : 'female';
@@ -178,7 +325,7 @@ function buildCardPayload(body, user) {
   }
 
   const cardId = `card-${Date.now()}`;
-  const photos = persistPhotosToUploads(body?.photos, cardId);
+  const photos = await persistPhotosToDatabase(body?.photos, cardId, user ? user.id : null);
 
   return {
     card: {
@@ -234,7 +381,7 @@ async function migrateLegacyJsonData() {
               : c.customImage
                 ? [c.customImage]
                 : [];
-            const photos = persistPhotosToUploads(rawPhotos, c.id);
+            const photos = await persistPhotosToDatabase(rawPhotos, c.id, c.userId || null);
             await Card.create({
               id: c.id,
               userId: c.userId || null,
@@ -258,6 +405,114 @@ async function migrateLegacyJsonData() {
     }
   } catch (err) {
     console.warn('Legacy JSON migration warning:', err.message);
+  }
+}
+
+// Migrate any existing /uploads/... or inline base64 images on Cards & Users into the dedicated "images" collection
+async function migrateExistingImagesToCollection() {
+  try {
+    let migratedCount = 0;
+
+    // 1. Migrate Card photos
+    const cards = await Card.find({});
+    for (const card of cards) {
+      if (!Array.isArray(card.photos) || !card.photos.length) continue;
+      let changed = false;
+      const nextPhotos = [];
+
+      for (let i = 0; i < card.photos.length; i += 1) {
+        const p = typeof card.photos[i] === 'string' ? card.photos[i].trim() : '';
+        if (!p) continue;
+
+        if (p.startsWith('/uploads/')) {
+          const base = path.basename(p);
+          const fullPath = path.join(UPLOADS_DIR, base);
+          if (fs.existsSync(fullPath)) {
+            const buffer = fs.readFileSync(fullPath);
+            const saved = await saveImageToDatabase({
+              buffer,
+              mimeType: mimeFromExt(path.extname(base)),
+              category: 'card-photo',
+              userId: card.userId || null,
+              cardId: card.id,
+              filename: base,
+            });
+            nextPhotos.push(saved.url);
+            changed = true;
+            migratedCount += 1;
+            continue;
+          }
+        } else if (p.startsWith('data:image/')) {
+          const parsed = parseImageDataUri(p);
+          if (parsed) {
+            const ext = extFromMime(parsed.mimeType);
+            const saved = await saveImageToDatabase({
+              buffer: parsed.buffer,
+              mimeType: parsed.mimeType,
+              category: 'card-photo',
+              userId: card.userId || null,
+              cardId: card.id,
+              filename: `${card.id}-${i + 1}.${ext}`,
+            });
+            nextPhotos.push(saved.url);
+            changed = true;
+            migratedCount += 1;
+            continue;
+          }
+        }
+
+        nextPhotos.push(p);
+      }
+
+      if (changed) {
+        card.photos = nextPhotos;
+        await card.save();
+      }
+    }
+
+    // 2. Migrate User avatars
+    const users = await User.find({ avatar: { $exists: true, $ne: '' } });
+    for (const u of users) {
+      const av = String(u.avatar || '').trim();
+      if (av.startsWith('/uploads/')) {
+        const base = path.basename(av);
+        const fullPath = path.join(UPLOADS_DIR, base);
+        if (fs.existsSync(fullPath)) {
+          const buffer = fs.readFileSync(fullPath);
+          const saved = await saveImageToDatabase({
+            buffer,
+            mimeType: mimeFromExt(path.extname(base)),
+            category: 'avatar',
+            userId: u.id,
+            filename: base,
+          });
+          u.avatar = saved.url;
+          await u.save();
+          migratedCount += 1;
+        }
+      } else if (av.startsWith('data:image/')) {
+        const parsed = parseImageDataUri(av);
+        if (parsed) {
+          const ext = extFromMime(parsed.mimeType);
+          const saved = await saveImageToDatabase({
+            buffer: parsed.buffer,
+            mimeType: parsed.mimeType,
+            category: 'avatar',
+            userId: u.id,
+            filename: `avatar-${u.id}.${ext}`,
+          });
+          u.avatar = saved.url;
+          await u.save();
+          migratedCount += 1;
+        }
+      }
+    }
+
+    if (migratedCount > 0) {
+      console.log(`Migrated ${migratedCount} existing image(s) into MongoDB collection "noen.images"`);
+    }
+  } catch (err) {
+    console.warn('Image collection migration warning:', err.message);
   }
 }
 
@@ -318,6 +573,7 @@ app.post('/api/auth/register', async (req, res) => {
         id: newUser.id,
         username: newUser.username,
         displayName: newUser.displayName,
+        role: newUser.role || 'user',
         avatar: newUser.avatar || '',
       },
     });
@@ -346,6 +602,7 @@ app.post('/api/auth/login', async (req, res) => {
         id: user.id,
         username: user.username,
         displayName: user.displayName,
+        role: user.role || 'user',
         avatar: user.avatar || '',
       },
     });
@@ -389,23 +646,91 @@ app.put('/api/auth/avatar', async (req, res) => {
       return res.status(401).json({ error: 'Vui lòng đăng nhập để đổi ảnh đại diện.' });
     }
 
-    const raw = typeof req.body?.avatar === 'string' ? req.body.avatar.trim() : '';
-    const match = raw.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i);
-    if (!match) {
+    const parsed = parseImageDataUri(req.body?.avatar);
+    if (!parsed) {
       return res.status(400).json({ error: 'Định dạng ảnh đại diện không hợp lệ.' });
     }
 
-    const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
-    const buffer = Buffer.from(match[2], 'base64');
-    const fileName = `avatar-${user.id}-${crypto.randomBytes(3).toString('hex')}.${ext}`;
-    fs.writeFileSync(path.join(UPLOADS_DIR, fileName), buffer);
-    const avatarUrl = `/uploads/${fileName}`;
+    // Remove previous avatar stored in MongoDB "images" collection
+    await Image.deleteMany({ userId: user.id, category: 'avatar' });
 
-    await User.updateOne({ id: user.id }, { $set: { avatar: avatarUrl } });
-    res.json({ user: { ...user, avatar: avatarUrl } });
+    const ext = extFromMime(parsed.mimeType);
+    const saved = await saveImageToDatabase({
+      buffer: parsed.buffer,
+      mimeType: parsed.mimeType,
+      category: 'avatar',
+      userId: user.id,
+      filename: `avatar-${user.id}.${ext}`,
+    });
+
+    await User.updateOne({ id: user.id }, { $set: { avatar: saved.url } });
+    res.json({ user: { ...user, avatar: saved.url } });
   } catch (err) {
     console.error('Update avatar error:', err);
     res.status(500).json({ error: 'Không thể cập nhật ảnh đại diện.' });
+  }
+});
+
+// ==================== DEDICATED IMAGES COLLECTION ENDPOINTS ====================
+app.get('/api/images/:id', async (req, res) => {
+  try {
+    const img = await Image.findOne({ id: req.params.id }).lean();
+    if (!img || !img.data) {
+      return res.status(404).json({ error: 'Không tìm thấy ảnh.' });
+    }
+
+    const rawData = img.data;
+    const buffer = Buffer.isBuffer(rawData)
+      ? rawData
+      : rawData.buffer
+        ? Buffer.from(rawData.buffer)
+        : Buffer.from(rawData);
+
+    res.set('Content-Type', img.mimeType || 'image/jpeg');
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.send(buffer);
+  } catch (err) {
+    console.error('Serve image error:', err);
+    res.status(500).json({ error: 'Không thể tải ảnh.' });
+  }
+});
+
+app.post('/api/images', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    const parsed = parseImageDataUri(req.body?.dataUrl || req.body?.image);
+    if (!parsed) {
+      return res.status(400).json({ error: 'Vui lòng gửi dữ liệu ảnh base64 hợp lệ.' });
+    }
+
+    const category = ['card-photo', 'avatar', 'other'].includes(req.body?.category)
+      ? req.body.category
+      : 'other';
+    const cardId = typeof req.body?.cardId === 'string' ? req.body.cardId.trim() || null : null;
+    const filename = typeof req.body?.filename === 'string' ? req.body.filename.trim().slice(0, 120) : '';
+
+    const saved = await saveImageToDatabase({
+      buffer: parsed.buffer,
+      mimeType: parsed.mimeType,
+      category,
+      userId: user ? user.id : null,
+      cardId,
+      filename,
+    });
+
+    res.status(201).json({
+      image: {
+        id: saved.id,
+        url: saved.url,
+        category,
+        mimeType: parsed.mimeType,
+        size: parsed.buffer.length,
+      },
+    });
+  } catch (err) {
+    console.error('Upload image error:', err);
+    res.status(500).json({ error: 'Không thể lưu ảnh vào cơ sở dữ liệu.' });
   }
 });
 
@@ -450,7 +775,7 @@ app.post('/api/cards/by-ids', async (req, res) => {
 app.post('/api/cards/publish', async (req, res) => {
   try {
     const user = await getAuthenticatedUser(req);
-    const { card, error } = buildCardPayload(req.body, user);
+    const { card, error } = await buildCardPayload(req.body, user);
     if (error) {
       return res.status(400).json({ error });
     }
@@ -470,7 +795,7 @@ app.post('/api/cards', async (req, res) => {
       return res.status(401).json({ error: 'Vui lòng đăng nhập để lưu thiệp hoạt ảnh.' });
     }
 
-    const { card, error } = buildCardPayload(req.body, user);
+    const { card, error } = await buildCardPayload(req.body, user);
     if (error) {
       return res.status(400).json({ error });
     }
@@ -503,7 +828,19 @@ app.delete('/api/cards/:id', async (req, res) => {
     if (!user) {
       return res.status(401).json({ error: 'Chưa đăng nhập.' });
     }
-    await Card.deleteOne({ id: req.params.id, userId: user.id });
+    const target = await Card.findOne({ id: req.params.id, userId: user.id }).lean();
+    if (target) {
+      const imgIds = extractImageIdsFromUrls(target.photos);
+      await Promise.all([
+        Card.deleteOne({ id: target.id }),
+        Image.deleteMany({
+          $or: [
+            { cardId: target.id },
+            ...(imgIds.length ? [{ id: { $in: imgIds } }] : []),
+          ],
+        }),
+      ]);
+    }
     res.json({ ok: true });
   } catch (err) {
     console.error('Delete card error:', err);
@@ -511,10 +848,312 @@ app.delete('/api/cards/:id', async (req, res) => {
   }
 });
 
+function getClientIp(req) {
+  const cfIp = req.headers['cf-connecting-ip'];
+  if (typeof cfIp === 'string' && cfIp.trim()) return cfIp.trim();
+  const xff = req.headers['x-forwarded-for'];
+  if (typeof xff === 'string' && xff.trim()) {
+    return xff.split(',')[0].trim();
+  }
+  const raw = req.socket?.remoteAddress || req.ip || '';
+  if (raw === '::1') return '127.0.0.1';
+  if (raw.startsWith('::ffff:')) return raw.slice(7);
+  return raw || 'Không rõ';
+}
+
+function parseUserAgent(uaRaw) {
+  const ua = String(uaRaw || '');
+  const lower = ua.toLowerCase();
+
+  let device = 'Desktop';
+  if (/ipad|tablet|playbook|silk/.test(lower)) {
+    device = 'Tablet';
+  } else if (/mobi|iphone|ipod|android/.test(lower)) {
+    device = 'Mobile';
+  }
+
+  let os = 'Khác';
+  if (/iphone|ipad|ipod/.test(lower)) os = 'iOS';
+  else if (/android/.test(lower)) os = 'Android';
+  else if (/windows/.test(lower)) os = 'Windows';
+  else if (/mac os x|macintosh/.test(lower)) os = 'macOS';
+  else if (/linux/.test(lower)) os = 'Linux';
+
+  let browser = 'Khác';
+  if (/zalo/.test(lower)) browser = 'Zalo';
+  else if (/fban|fbav/.test(lower)) browser = 'Facebook';
+  else if (/edg\//.test(lower)) browser = 'Edge';
+  else if (/opr\/|opera/.test(lower)) browser = 'Opera';
+  else if (/coc_coc/.test(lower)) browser = 'Cốc Cốc';
+  else if (/firefox|fxios/.test(lower)) browser = 'Firefox';
+  else if (/chrome|crios/.test(lower)) browser = 'Chrome';
+  else if (/safari/.test(lower)) browser = 'Safari';
+
+  return { device, os, browser, userAgent: ua.slice(0, 250) };
+}
+
+// ==================== VISITOR TRACKING ENDPOINT ====================
+app.post('/api/visits/track', async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    // Do not pollute visitor logs with admin browsing the dashboard
+    if (user?.role === 'admin') {
+      return res.json({ ok: true, skipped: 'admin' });
+    }
+
+    const rawPath = String(req.body?.path || '/').trim().slice(0, 200) || '/';
+    if (rawPath.startsWith('/admin')) {
+      return res.json({ ok: true, skipped: 'admin-route' });
+    }
+
+    const visitorId =
+      String(req.body?.visitorId || '').trim().slice(0, 80) ||
+      `anon-${crypto.randomBytes(6).toString('hex')}`;
+    const referrer = String(req.body?.referrer || '').trim().slice(0, 250);
+    const ip = getClientIp(req);
+    const { device, os, browser, userAgent } = parseUserAgent(req.headers['user-agent']);
+
+    // Deduplicate rapid duplicate events within 5 seconds for the same visitor & path
+    const fiveSecondsAgo = new Date(Date.now() - 5000);
+    const recent = await Visit.findOne({
+      visitorId,
+      path: rawPath,
+      userId: user ? user.id : null,
+      createdAt: { $gte: fiveSecondsAgo },
+    })
+      .select('id')
+      .lean();
+
+    if (recent) {
+      return res.json({ ok: true, deduplicated: true });
+    }
+
+    await Visit.create({
+      id: `visit-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      visitorId,
+      userId: user ? user.id : null,
+      username: user ? user.username : '',
+      displayName: user ? user.displayName : 'Khách vãng lai',
+      role: user ? user.role || 'user' : 'guest',
+      path: rawPath,
+      ip,
+      device,
+      browser,
+      os,
+      userAgent,
+      referrer,
+    });
+
+    res.status(201).json({ ok: true });
+  } catch (err) {
+    console.error('Track visit error:', err);
+    res.status(500).json({ error: 'Không thể ghi nhận lượt truy cập.' });
+  }
+});
+
+// ==================== ADMIN MANAGEMENT ENDPOINTS ====================
+async function requireAdmin(req, res) {
+  const user = await getAuthenticatedUser(req);
+  if (!user) {
+    res.status(401).json({ error: 'Vui lòng đăng nhập.' });
+    return null;
+  }
+  if (user.role !== 'admin') {
+    res.status(403).json({ error: 'Bạn không có quyền truy cập trang quản trị.' });
+    return null;
+  }
+  return user;
+}
+
+app.get('/api/admin/overview', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+
+    const [users, cards, images, activeSessions, visits, totalVisits, uniqueVisitorIds] =
+      await Promise.all([
+        User.find().sort({ createdAt: -1 }).lean(),
+        Card.find().sort({ createdAt: -1 }).lean(),
+        Image.find().select('-data').sort({ createdAt: -1 }).lean(),
+        Session.countDocuments(),
+        Visit.find().sort({ createdAt: -1 }).limit(300).lean(),
+        Visit.countDocuments(),
+        Visit.distinct('visitorId'),
+      ]);
+
+    const cardCountByUser = new Map();
+    for (const c of cards) {
+      if (c.userId) {
+        cardCountByUser.set(c.userId, (cardCountByUser.get(c.userId) || 0) + 1);
+      }
+    }
+
+    res.json({
+      stats: {
+        totalUsers: users.length,
+        totalCards: cards.length,
+        totalPhotos: images.length,
+        activeSessions,
+        totalVisits,
+        uniqueVisitors: uniqueVisitorIds.length,
+      },
+      users: users.map((u) => ({
+        id: u.id,
+        username: u.username,
+        displayName: u.displayName,
+        role: u.role || 'user',
+        avatar: u.avatar || '',
+        cardCount: cardCountByUser.get(u.id) || 0,
+        createdAt: u.createdAt,
+      })),
+      cards: cards.map(serializeCard),
+      images: images.map((img) => ({
+        id: img.id,
+        url: img.url,
+        category: img.category || 'card-photo',
+        cardId: img.cardId || null,
+        userId: img.userId || null,
+        filename: img.filename || '',
+        mimeType: img.mimeType || 'image/jpeg',
+        size: img.size || 0,
+        createdAt: img.createdAt,
+      })),
+      visits: visits.map((v) => ({
+        id: v.id,
+        visitorId: v.visitorId,
+        userId: v.userId || null,
+        username: v.username || '',
+        displayName: v.displayName || 'Khách vãng lai',
+        role: v.role || 'guest',
+        path: v.path || '/',
+        ip: v.ip || 'Không rõ',
+        device: v.device || 'Desktop',
+        browser: v.browser || 'Khác',
+        os: v.os || 'Khác',
+        referrer: v.referrer || '',
+        createdAt: v.createdAt,
+      })),
+    });
+  } catch (err) {
+    console.error('Admin overview error:', err);
+    res.status(500).json({ error: 'Không thể tải dữ liệu quản trị.' });
+  }
+});
+
+app.delete('/api/admin/cards/:id', async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+
+    const target = await Card.findOne({ id: req.params.id }).lean();
+    if (!target) {
+      return res.status(404).json({ error: 'Không tìm thấy thiệp.' });
+    }
+
+    // Clean up local uploaded photo files if any + images in MongoDB "images" collection
+    if (Array.isArray(target.photos)) {
+      for (const p of target.photos) {
+        if (typeof p === 'string' && p.startsWith('/uploads/')) {
+          const full = path.join(UPLOADS_DIR, path.basename(p));
+          if (fs.existsSync(full)) {
+            fs.unlinkSync(full);
+          }
+        }
+      }
+    }
+
+    const imgIds = extractImageIdsFromUrls(target.photos);
+    await Promise.all([
+      Card.deleteOne({ id: req.params.id }),
+      Image.deleteMany({
+        $or: [
+          { cardId: target.id },
+          ...(imgIds.length ? [{ id: { $in: imgIds } }] : []),
+        ],
+      }),
+    ]);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Admin delete card error:', err);
+    res.status(500).json({ error: 'Không thể xóa thiệp.' });
+  }
+});
+
+app.delete('/api/admin/images/:id', async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+
+    const target = await Image.findOne({ id: req.params.id }).select('-data').lean();
+    if (!target) {
+      return res.status(404).json({ error: 'Không tìm thấy ảnh trong kho.' });
+    }
+
+    await Promise.all([
+      Image.deleteOne({ id: target.id }),
+      Card.updateMany({ photos: target.url }, { $pull: { photos: target.url } }),
+      User.updateMany({ avatar: target.url }, { $set: { avatar: '' } }),
+    ]);
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Admin delete image error:', err);
+    res.status(500).json({ error: 'Không thể xóa ảnh.' });
+  }
+});
+
+app.delete('/api/admin/users/:id', async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+
+    const target = await User.findOne({ id: req.params.id }).lean();
+    if (!target) {
+      return res.status(404).json({ error: 'Không tìm thấy tài khoản.' });
+    }
+    if (target.role === 'admin' || target.id === admin.id) {
+      return res.status(400).json({ error: 'Không thể xóa tài khoản quản trị viên.' });
+    }
+
+    await Promise.all([
+      User.deleteOne({ id: target.id }),
+      Session.deleteMany({ userId: target.id }),
+    ]);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Admin delete user error:', err);
+    res.status(500).json({ error: 'Không thể xóa tài khoản.' });
+  }
+});
+
+app.delete('/api/admin/visits/:id', async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    await Visit.deleteOne({ id: req.params.id });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Admin delete visit error:', err);
+    res.status(500).json({ error: 'Không thể xóa lượt truy cập.' });
+  }
+});
+
+app.delete('/api/admin/visits', async (req, res) => {
+  try {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    await Visit.deleteMany({});
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Admin clear visits error:', err);
+    res.status(500).json({ error: 'Không thể xóa lịch sử truy cập.' });
+  }
+});
+
 async function startServer() {
   try {
-    await connectDatabase();
-    await migrateLegacyJsonData();
+    await ensureReady();
     app.listen(PORT, () => {
       console.log(`Christmas API server is running at http://localhost:${PORT}`);
     });
@@ -524,4 +1163,8 @@ async function startServer() {
   }
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}
+
+export default app;

@@ -101,13 +101,13 @@ async function handleSubmit() {
 
         <form class="auth-form" @submit.prevent="handleSubmit">
           <label class="field">
-            <span>Tên đăng nhập</span>
+            <span>Tên đăng nhập / Email</span>
             <input
               v-model="username"
               type="text"
               minlength="3"
-              maxlength="30"
-              placeholder="Ví dụ: minhanh2026"
+              maxlength="60"
+              placeholder="Ví dụ: admin@gmail.com hoặc minhanh2026"
               required
             />
           </label>

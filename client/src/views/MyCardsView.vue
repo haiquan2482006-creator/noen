@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router';
 import QrcodeVue from 'qrcode.vue';
 import GreetingCardStage from '../components/GreetingCardStage.vue';
 import { MUSIC_TRACKS, startMusicBox, stopMusicBox } from '../utils/musicBox.js';
+import { getCharacter3DThumbnails, normalizeCharacterId } from '../utils/characterModels3D.js';
 
 const props = defineProps({
   user: {
@@ -22,6 +23,7 @@ const cards = ref([]);
 const loading = ref(true);
 const searchQuery = ref('');
 const relationshipFilter = ref('all');
+const characterThumbs = ref({});
 
 // Preview modal state
 const previewCard = ref(null);
@@ -285,7 +287,10 @@ watch(
   }
 );
 
-onMounted(loadCreatedCards);
+onMounted(() => {
+  characterThumbs.value = getCharacter3DThumbnails();
+  loadCreatedCards();
+});
 
 onUnmounted(() => {
   stopMusicBox();
@@ -361,7 +366,15 @@ onUnmounted(() => {
       <article v-for="card in filteredCards" :key="card.id" class="history-card glass-card">
         <div class="card-head">
           <div class="card-title-group">
-            <span class="char-avatar">{{ (characterMap[card.character] || characterMap.santa).emoji }}</span>
+            <span class="char-avatar">
+              <img
+                v-if="characterThumbs[normalizeCharacterId(card.character)]"
+                :src="characterThumbs[normalizeCharacterId(card.character)]"
+                :alt="(characterMap[card.character] || characterMap.santa).name"
+                class="char-avatar-img"
+              />
+              <template v-else>{{ (characterMap[card.character] || characterMap.santa).emoji }}</template>
+            </span>
             <div>
               <h3>Gửi: {{ card.recipient }}</h3>
               <small>Từ {{ card.sender }} • {{ formatDateTime(card.createdAt) }}</small>
@@ -413,28 +426,26 @@ onUnmounted(() => {
       </article>
     </div>
 
-    <!-- Full Animated Preview Modal -->
+    <!-- Fullscreen Animated Preview Overlay (100vw x 100dvh) -->
     <transition name="modal-fade">
-      <div v-if="previewCard" class="modal-backdrop" @click.self="closePreviewModal">
-        <div class="preview-modal">
-          <div class="preview-modal-bar">
-            <button type="button" class="bar-btn" @click="replayPreview">🔄 Phát lại</button>
-            <button
-              v-if="previewCard.music && previewCard.music !== 'none'"
-              type="button"
-              class="bar-btn gold"
-              @click="togglePreviewMusic"
-            >
-              {{ musicPlaying ? `🔊 Tắt loa (${previewMusicObj.name})` : `🔇 Bật loa (${previewMusicObj.name})` }}
-            </button>
-            <button type="button" class="bar-btn green" @click="openQrModal(previewCard)">
-              📱 Xuất mã QR
-            </button>
-            <button type="button" class="bar-btn close" @click="closePreviewModal">✕ Đóng</button>
-          </div>
-
-          <GreetingCardStage :card="previewCard" :anim-key="previewAnimKey" />
+      <div v-if="previewCard" class="fullscreen-preview-backdrop">
+        <div class="preview-modal-bar">
+          <button type="button" class="bar-btn" @click="replayPreview">🔄 Phát lại</button>
+          <button
+            v-if="previewCard.music && previewCard.music !== 'none'"
+            type="button"
+            class="bar-btn gold"
+            @click="togglePreviewMusic"
+          >
+            {{ musicPlaying ? `🔊 Tắt loa` : `🔇 Bật loa` }}
+          </button>
+          <button type="button" class="bar-btn green" @click="openQrModal(previewCard)">
+            📱 Xuất mã QR
+          </button>
+          <button type="button" class="bar-btn close" @click="closePreviewModal">✕ Đóng</button>
         </div>
+
+        <GreetingCardStage :card="previewCard" :anim-key="previewAnimKey" :fullscreen="true" />
       </div>
     </transition>
 
@@ -673,8 +684,8 @@ onUnmounted(() => {
 }
 
 .char-avatar {
-  width: 44px;
-  height: 44px;
+  width: 52px;
+  height: 52px;
   border-radius: 14px;
   display: flex;
   align-items: center;
@@ -683,6 +694,15 @@ onUnmounted(() => {
   background: rgba(246, 196, 83, 0.14);
   border: 1px solid var(--border-gold);
   flex-shrink: 0;
+  overflow: hidden;
+  padding: 2px;
+}
+
+.char-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 
 .card-title-group h3 {
@@ -820,24 +840,31 @@ onUnmounted(() => {
   overflow-y: auto;
 }
 
-.preview-modal {
-  width: 100%;
-  max-width: 1000px;
-  max-height: 92vh;
-  overflow-y: auto;
+.fullscreen-preview-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background: #061318;
 }
 
 .preview-modal-bar {
+  position: fixed;
+  top: 1.05rem;
+  right: 1.25rem;
+  z-index: 140;
   display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 0.55rem;
-  margin-bottom: 0.85rem;
+  gap: 0.5rem;
 }
 
 .bar-btn {
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(6, 19, 24, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(10px);
   color: var(--snow);
   border-radius: 999px;
   padding: 0.48rem 0.95rem;

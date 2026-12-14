@@ -1,19 +1,62 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { RouterLink, RouterView } from 'vue-router';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router';
 import SnowfallCanvas from './components/SnowfallCanvas.vue';
 import AuthModal from './components/AuthModal.vue';
+import AdminView from './views/AdminView.vue';
 import { startMusicBox, stopMusicBox } from './utils/musicBox.js';
+
+const route = useRoute();
+const router = useRouter();
 
 const snowEnabled = ref(true);
 const musicPlaying = ref(false);
 const authModalOpen = ref(false);
 const user = ref(null);
 const token = ref(localStorage.getItem('noel_token') || '');
+const adminChecking = ref(Boolean(token.value && localStorage.getItem('noel_role') === 'admin'));
 const userMenuOpen = ref(false);
 const userMenuRef = ref(null);
 const avatarInputRef = ref(null);
 const updatingAvatar = ref(false);
+
+const isAdmin = computed(() => user.value?.role === 'admin');
+const isPublicCardRoute = computed(
+  () => route.path.startsWith('/card/') || route.path.startsWith('/thiep/')
+);
+const authReady = ref(false);
+
+function getVisitorId() {
+  let id = localStorage.getItem('noel_visitor_id');
+  if (!id) {
+    id = `v-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    localStorage.setItem('noel_visitor_id', id);
+  }
+  return id;
+}
+
+async function trackVisit(targetPath = route.fullPath || '/') {
+  if (user.value?.role === 'admin') return;
+  const cleanPath = String(targetPath || '/').split('#')[0] || '/';
+  if (cleanPath.startsWith('/admin')) return;
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (token.value) {
+      headers.Authorization = `Bearer ${token.value}`;
+    }
+    await fetch('/api/visits/track', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        visitorId: getVisitorId(),
+        path: cleanPath,
+        referrer: document.referrer || '',
+      }),
+    });
+  } catch {
+    // ignore analytics failures
+  }
+}
 
 const userInitials = computed(() => {
   const name = String(user.value?.displayName || user.value?.username || '').trim();
@@ -38,11 +81,21 @@ function toggleMusic() {
 function handleAuthenticated(payload) {
   user.value = payload.user;
   token.value = payload.token;
+  localStorage.setItem('noel_role', payload.user?.role || 'user');
   userMenuOpen.value = false;
+
+  if (payload.user?.role === 'admin') {
+    stopMusicBox();
+    musicPlaying.value = false;
+    router.replace('/admin');
+  } else {
+    trackVisit(route.fullPath || '/');
+  }
 }
 
 async function handleLogout() {
   userMenuOpen.value = false;
+  const wasAdmin = user.value?.role === 'admin';
   if (token.value) {
     try {
       await fetch('/api/auth/logout', {
@@ -54,8 +107,13 @@ async function handleLogout() {
     }
   }
   localStorage.removeItem('noel_token');
+  localStorage.removeItem('noel_role');
   token.value = '';
   user.value = null;
+
+  if (wasAdmin || route.path === '/admin') {
+    router.replace('/');
+  }
 }
 
 function triggerAvatarPicker() {
@@ -116,6 +174,25 @@ function handleOutsideClick(event) {
   }
 }
 
+watch(
+  [isAdmin, () => route.path],
+  ([admin, currentPath]) => {
+    if (admin && !isPublicCardRoute.value && currentPath !== '/admin') {
+      router.replace('/admin');
+    }
+  },
+  { immediate: true }
+);
+
+watch(
+  () => route.fullPath,
+  (nextPath) => {
+    if (authReady.value) {
+      trackVisit(nextPath);
+    }
+  }
+);
+
 onMounted(async () => {
   document.addEventListener('click', handleOutsideClick);
   if (token.value) {
@@ -126,14 +203,27 @@ onMounted(async () => {
       if (res.ok) {
         const data = await res.json();
         user.value = data.user;
+        localStorage.setItem('noel_role', data.user?.role || 'user');
+        if (data.user?.role === 'admin' && !isPublicCardRoute.value && route.path !== '/admin') {
+          await router.replace('/admin');
+        }
       } else {
         localStorage.removeItem('noel_token');
+        localStorage.removeItem('noel_role');
         token.value = '';
       }
     } catch {
       // ignore if backend not running yet
+    } finally {
+      adminChecking.value = false;
+      authReady.value = true;
     }
+  } else {
+    adminChecking.value = false;
+    authReady.value = true;
   }
+
+  trackVisit(route.fullPath || '/');
 });
 
 onUnmounted(() => {
@@ -143,7 +233,22 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="page">
+  <!-- Avoid flashing public homepage when reloading as admin -->
+  <div v-if="adminChecking" class="admin-loading-screen">
+    <p>🛡️ Đang tải trang quản lý...</p>
+  </div>
+
+  <!-- Admin Mode: Dedicated Management Dashboard ONLY (no public homepage/header/footer) -->
+  <AdminView
+    v-else-if="isAdmin && !isPublicCardRoute"
+    :user="user"
+    :token="token"
+    @logout="handleLogout"
+    @request-login="authModalOpen = true"
+  />
+
+  <!-- Standard Public Site -->
+  <div v-else class="page">
     <SnowfallCanvas :enabled="snowEnabled" />
 
     <header class="navbar">
@@ -245,6 +350,7 @@ onUnmounted(() => {
         :user="user"
         :token="token"
         @request-login="authModalOpen = true"
+        @logout="handleLogout"
       />
     </main>
 
@@ -267,6 +373,17 @@ onUnmounted(() => {
 .page {
   position: relative;
   z-index: 1;
+}
+
+.admin-loading-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at top, #102733, #071319 70%);
+  color: var(--gold-light);
+  font-size: 1rem;
+  font-weight: 600;
 }
 
 .container {

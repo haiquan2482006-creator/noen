@@ -3,6 +3,7 @@ import HomeView from '../views/HomeView.vue';
 import CreateWishView from '../views/CreateWishView.vue';
 import MyCardsView from '../views/MyCardsView.vue';
 import CardView from '../views/CardView.vue';
+import AdminView from '../views/AdminView.vue';
 
 const router = createRouter({
   history: createWebHistory(),
@@ -27,6 +28,11 @@ const router = createRouter({
       alias: '/thiep/:id',
       name: 'card-view',
       component: CardView,
+    },
+    {
+      path: '/admin',
+      name: 'admin',
+      component: AdminView,
     },
   ],
   scrollBehavior(to) {
