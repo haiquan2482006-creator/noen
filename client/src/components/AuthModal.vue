@@ -70,7 +70,7 @@ async function handleSubmit() {
 
         <div class="auth-header">
           <span class="auth-emoji">🎅</span>
-          <h3>{{ mode === 'login' ? 'Đăng Nhập Noel 2026' : 'Tạo Tài Khoản Mới' }}</h3>
+          <h3>{{ mode === 'login' ? 'Đăng Nhập' : 'Tạo Tài Khoản Mới' }}</h3>
           <p>
             {{
               mode === 'login'
