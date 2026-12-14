@@ -359,7 +359,7 @@ onUnmounted(() => {
     <footer class="footer">
       <div class="container">
         <p>🎄 Chúc bạn và gia đình một mùa Giáng Sinh An Lành &amp; Năm Mới Hạnh Phúc! ❄️</p>
-        <small>Xây dựng với Vue.js 3 + Node.js (Express)</small>
+        <small>Người thực hiện: Mr Hải</small>
       </div>
     </footer>
 
